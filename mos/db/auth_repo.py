@@ -64,14 +64,20 @@ class AuthRepo:
     # ------------------------------------------------------------ OAuth state
 
     async def save_state(
-        self, state_hash: str, device_id: int, code_verifier: str, purpose: str, expires_at: int
+        self,
+        state_hash: str,
+        device_id: int,
+        code_verifier: str,
+        purpose: str,
+        expires_at: int,
+        expect_account_id: int | None = None,
     ) -> None:
         async with self.db.writing() as conn:
             await conn.execute(
                 "INSERT INTO oauth_state"
-                " (state_hash, device_id, code_verifier, purpose, expires_at)"
-                " VALUES (?, ?, ?, ?, ?)",
-                (state_hash, device_id, code_verifier, purpose, expires_at),
+                " (state_hash, device_id, code_verifier, purpose, expires_at, expect_account_id)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (state_hash, device_id, code_verifier, purpose, expires_at, expect_account_id),
             )
 
     async def take_state(self, state_hash: str) -> dict[str, Any] | None:

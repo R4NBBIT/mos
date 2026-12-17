@@ -235,8 +235,14 @@ class SessionService:
         await self.repo.delete_stale(now, now - EMPTY_DEVICE_TTL_SEC)
         state = crypto.new_token()
         verifier, challenge = crypto.pkce_pair()
+        # 비밀번호 다시 정하기는 잠금 화면에 떠 있던 계정(활성 계정)으로만 하게 기억해 둔다
         await self.repo.save_state(
-            crypto.token_hash(state), device.id, verifier, purpose, now + STATE_TTL_SEC
+            crypto.token_hash(state),
+            device.id,
+            verifier,
+            purpose,
+            now + STATE_TTL_SEC,
+            expect_account_id=device.active_account_id if purpose == "reset" else None,
         )
         return self.oauth.authorize_url(state, challenge)
 
@@ -255,6 +261,13 @@ class SessionService:
         except OAuthError as error:
             log.warning("계정 연결 실패: %s", error)
             raise SessionError("connect_failed", status=502) from error
+
+        if saved["purpose"] == "reset" and saved.get("expect_account_id"):
+            # 승인 화면은 브라우저에 로그인된 계정으로 열린다. 잠금 화면의 계정과 다르면
+            # 그 다른 계정의 비밀번호를 다시 정하지 않고 알려 준다(아무것도 바꾸지 않음)
+            expected = await self.repo.account(int(saved["expect_account_id"]))
+            if expected is not None and int(expected["discord_user_id"]) != user.id:
+                raise SessionError("other_account", status=409)
 
         shared = guild_ids & self.bot_guild_ids()
         if not shared:
@@ -327,6 +340,8 @@ class SessionService:
             raise SessionError(problem)
         password_hash = await asyncio.to_thread(crypto.hash_password, password)
         await self.repo.set_password_hash(account_id, password_hash, now)
+        # 다시 정했으면 다른 기기의 이 계정은 잠그고 로그인 유지도 끝낸다(비밀번호 바꾸기와 같게)
+        await self.repo.lock_other_devices(account_id, device.id)
         await self.repo.update_device_account(
             device.id,
             account_id,

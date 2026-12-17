@@ -746,6 +746,33 @@ def test_reset_password_via_reconnect(env: Env) -> None:
     assert unlock(env, account["id"], "새 비밀번호 바꿨어요").status_code == 204
 
 
+def test_reset_password_locks_other_devices(env: Env) -> None:
+    account_id = signed_up(env)
+    first = env.client
+    other = TestClient(env.app, base_url=ORIGIN)
+    env.client = other
+    assert connect(env, "mocha") == "/"
+    assert unlock(env, account_id, PASSWORD, keep=True).status_code == 204
+    env.client = first
+    assert connect(env, "mocha", purpose="reset") == "/"
+    assert set_password(env, "새 비밀번호 바꿨어요") == 204
+    env.client = other
+    assert session(env)["accounts"][0]["locked"] is True  # 로그인 유지도 끝
+    assert unlock(env, account_id, "새 비밀번호 바꿨어요").status_code == 204
+
+
+def test_reset_password_with_other_account_changes_nothing(env: Env) -> None:
+    mocha = signed_up(env, "mocha")
+    env.client.post("/api/session/lock", headers=POST)
+    # 잠금 화면은 모카인데 브라우저의 디스코드는 라떼로 로그인돼 있었다
+    assert connect(env, "latte", purpose="reset") == "/?connect_error=other_account"
+    state = session(env)
+    assert [item["id"] for item in state["accounts"]] == [mocha]  # 라떼는 들어오지 않음
+    assert state["accounts"][0]["can_set_password"] is False
+    assert set_password(env, "새 비밀번호 바꿨어요") == 403
+    assert unlock(env, mocha).status_code == 204  # 예전 비밀번호 그대로
+
+
 def change_password(env: Env, current: str, new: str) -> Any:
     return env.client.post(
         "/api/session/password", json={"current": current, "new": new}, headers=POST
