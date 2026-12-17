@@ -1,6 +1,6 @@
 import BackIcon from "./BackIcon";
 import SplitToggle from "./SplitToggle";
-import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, createPost, fetchThreads } from "./api";
 import { sendErrorText, withPastedName } from "./Composer";
 import { formatDay, formatTime } from "./format";
@@ -8,6 +8,7 @@ import { formatBytes, prepareImage } from "./imageResize";
 import EditableText from "./EditableText";
 import { useLook } from "./lookContext";
 import { SheetFrame } from "./SheetView";
+import { renameChannel, useNames } from "./names";
 import type { Theme } from "./theme";
 import type { ChannelInfo, ForumTag, ThreadPage, ThreadSummary } from "./types";
 import { useRealtime } from "./useRealtime";
@@ -285,7 +286,10 @@ export default function Posts({
     }
   };
 
-  const parent = page?.parent ?? null;
+  const { names } = useNames();
+  const rawParent = page?.parent ?? null;
+  // 내가 정한 채널, 서버 이름(문서 제목 기본값도 이 이름)
+  const parent = useMemo(() => (rawParent ? renameChannel(rawParent, names) : null), [rawParent, names]);
   const isForum = parent?.kind === "forum";
   const tagsById = new Map((parent?.tags ?? []).map((tag) => [tag.id, tag]));
   const shown = filter ? threads.filter((thread) => thread.tag_ids.includes(filter)) : threads;

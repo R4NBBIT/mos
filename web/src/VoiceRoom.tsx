@@ -8,6 +8,7 @@ import SplitToggle from "./SplitToggle";
 import { isTouchOnly } from "./device";
 import { discordAppUrl, discordWebUrl, useVoiceChannels } from "./voice";
 import { VoiceIcons, voiceStatus } from "./voiceParts";
+import { renameVoice, useNames } from "./names";
 
 const WEB_LINK_DELAY_MS = 2000;
 
@@ -72,7 +73,9 @@ export default function VoiceRoom({
 }) {
   // 설정에서 목록에 안 보이게 했어도, 주소로 직접 온 화면은 보여 준다
   const channels = useVoiceChannels(groupId, true);
-  const voice = channels?.find((item) => item.id === channelId);
+  const { names } = useNames();
+  const found = channels?.find((item) => item.id === channelId);
+  const voice = found ? renameVoice(found, names) : undefined;
   const people = voice?.members ?? [];
 
   return (

@@ -9,6 +9,7 @@ import { useTextSize } from "./textSize";
 import { defaultTitle } from "./theme";
 import { type CSSProperties, type ReactNode, type RefObject, useEffect, useMemo, useState } from "react";
 import { fetchGroupChannels } from "./api";
+import { nameOf, renameChannel, useNames } from "./names";
 import { dayKey, formatDay } from "./format";
 import { AttachmentText, AttachmentView, Avatar, isPicture, MessageTextOnly, StickerView, type ReplyPreview } from "./MessageItem";
 import PostEditor from "./PostEditor";
@@ -51,7 +52,7 @@ export function plainText(message: Message): string {
   return message.content
     .replace(/<@!?(\d+)>/g, (_, id: string) => `@${message.mentions.users[id] ?? "알 수 없음"}`)
     .replace(/<@&(\d+)>/g, (_, id: string) => `@${message.mentions.roles[id] ?? "역할"}`)
-    .replace(/<#(\d+)>/g, (_, id: string) => `#${message.mentions.channels[id] ?? "채널"}`)
+    .replace(/<#(\d+)>/g, (_, id: string) => `#${nameOf(id, message.mentions.channels[id] ?? "채널")}`)
     .replace(/<a?:(\w+):\d+>/g, ":$1:")
     .replace(/<\/([^:>]{1,100}):\d+>/g, "/$1")
     .replace(/<t:(-?\d+)(?::[tTdDfFR])?>/g, (_, sec: string) => new Date(Number(sec) * 1000).toLocaleString("ko-KR"))
@@ -128,12 +129,15 @@ function SheetTabs({
     };
   }, [groupId]);
   const { list_order: listOrder, hidden } = useLook().settings;
+  const { names } = useNames();
   const order = listOrder[`c:${groupId}`];
   const activeId = channel.kind === "thread" ? channel.parent_id : channel.id;
   // 왼쪽 목록에서 바꾼 순서 그대로, 숨긴 채널은 지금 연 것만
   const shown =
     tabs.length > 0
-      ? orderedChannels(tabs, order).filter((tab) => tab.id === activeId || !hidden.includes(tab.id))
+      ? orderedChannels(tabs, order)
+          .filter((tab) => tab.id === activeId || !hidden.includes(tab.id))
+          .map((tab) => renameChannel(tab, names))
       : [channel];
   return (
     <nav className="sheet-tabs" aria-label="채널">

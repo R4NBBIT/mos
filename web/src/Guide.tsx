@@ -7,6 +7,7 @@ import { bossKeyLabel, parseBossKey } from "./boss/bossKey";
 import { isTouchOnly } from "./device";
 import { lockLabel, type Settings } from "./theme";
 import type { ChannelInfo } from "./types";
+import { nameOf } from "./names";
 import { askPopupPermission, popupSupport, type PopupSupport } from "./useNotifications";
 
 const MAX_SCANNED_GROUPS = 12; // 모임이 아주 많으면 앞의 몇 개만 살핀다
@@ -45,7 +46,7 @@ async function lookAround(): Promise<Situation> {
     groups.map(async (group) => {
       try {
         const body = await fetchGroupChannels(group.id);
-        return summarize(group.name, body.channels);
+        return summarize(nameOf(group.id, group.name), body.channels);
       } catch {
         return null;
       }

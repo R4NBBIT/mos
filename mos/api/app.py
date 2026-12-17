@@ -393,7 +393,9 @@ def create_app(
                 original["author_id"],
                 original.get("web_sender_id"),
             )
-        hidden = {int(item) for item in (await settings_store.get(subscriber.account_id))["hidden"]}
+        account_prefs = await settings_store.get(subscriber.account_id)
+        hidden = {int(item) for item in account_prefs["hidden"]}
+        names: dict[str, str] = account_prefs["names"]  # 내가 정한 서버, 채널 이름
         device_prefs = await notify_prefs.get(subscriber.device_id, subscriber.account_id)
         hidden_mode = device_prefs["hidden"]  # 숨긴 곳 알림은 기기마다
         if hidden & {channel_id, channel.parent_id, channel.guild_id}:
@@ -417,8 +419,8 @@ def create_app(
             "channel_id": str(channel_id),
             "group_id": str(channel.guild_id),
             "parent_id": str(channel.parent_id) if channel.parent_id else None,
-            "channel_name": channel.name,
-            "group_name": guild.name if guild else "",
+            "channel_name": names.get(str(channel_id)) or channel.name,
+            "group_name": names.get(str(channel.guild_id)) or (guild.name if guild else ""),
             "author_name": message["author"]["name"],
             "content": message["content"][:NOTIFY_TEXT_LIMIT],
             "extra": "스티커" if stickers else "첨부" if message.get("attachments") else "",
@@ -1441,6 +1443,7 @@ def create_app(
                     "id": str(item.sticker.id),
                     "name": item.sticker.name,
                     "format": item.sticker.format,
+                    "group_id": str(item.sticker.guild_id),
                     "group_name": item.group_name,
                 }
                 for item in items

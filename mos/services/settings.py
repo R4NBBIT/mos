@@ -2,7 +2,8 @@
 
 설정 화면의 항목은 모두 기기(브라우저, 설치한 앱)마다 따로 저장한다(device_setting).
 아직 정하지 않은 기기는 계정 설정(예전 값)을 쓴다.
-고친 문서 제목, 목록 순서, 숨긴 목록, 처음 사용 안내를 봤는지는 계정 전체(account_setting)에 둔다.
+고친 문서 제목, 내가 정한 서버와 채널 이름, 목록 순서, 숨긴 목록, 처음 사용 안내를 봤는지는
+계정 전체(account_setting)에 둔다.
 """
 
 from __future__ import annotations
@@ -53,6 +54,12 @@ MEDIA_VIEWS = ("full", "small", "hidden")  # 사진과 동영상
 DOC_TITLE_KEY_RE = re.compile(r"[0-9]{15,21}(?::sub)?")
 MAX_DOC_TITLE = 80
 MAX_DOC_TITLES = 300
+# 내가 정한 서버, 채널 이름(ID → 이름). ㅁㅇㅅ 화면에서만, 디스코드와 다른 사람에게는 그대로.
+# 계정에 저장해 모든 기기에서 같다
+MAX_NAME = 40
+MAX_NAMES = 500
+# 줄바꿈, 탭 같은 제어 문자와 글자 방향을 바꾸는 문자는 받지 않는다(화면을 어지럽히지 않게)
+NAME_BAD_CHARS_RE = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
 # 왼쪽 목록 순서(이 사이트에서만): groups(서버), pinned(고정한 채널), c:<서버 ID>(그 서버의 채널)
 LIST_ORDER_KEY_RE = re.compile(r"groups|pinned|c:[0-9]{15,21}")
 SNOWFLAKE_RE = re.compile(r"[0-9]{15,21}")
@@ -105,6 +112,7 @@ DEFAULTS: dict[str, Any] = {
     "media_view": "full",
     "doc_titles": {},
     "list_order": {},
+    "names": {},
     "hidden": [],
     # 위장 화면 'TODO'에 보일 카테고리 id(이 기기, 비면 모두, 2026-11-23 사용자 요청)
     "boss_todo_categories": [],
@@ -119,6 +127,7 @@ SHARED_KEYS = frozenset(
     {
         "doc_titles",
         "list_order",
+        "names",
         "hidden",
         "guide_done",
         "notify",
@@ -217,6 +226,26 @@ def _clean_doc_titles(value: Any) -> dict[str, str | None]:
     return result
 
 
+def _clean_names(value: Any) -> dict[str, str | None]:
+    """서버, 채널 이름 바꾸기: 값이 비었거나 None이면 원래 이름으로."""
+    if not isinstance(value, dict) or len(value) > MAX_NAMES:
+        raise SettingsError("bad_names")
+    result: dict[str, str | None] = {}
+    for key, name in value.items():
+        if not isinstance(key, str) or not SNOWFLAKE_RE.fullmatch(key):
+            raise SettingsError("bad_names")
+        if name is None or (isinstance(name, str) and not name.strip()):
+            result[key] = None
+        elif isinstance(name, str) and not NAME_BAD_CHARS_RE.search(name):
+            tidy = " ".join(name.split())
+            if len(tidy) > MAX_NAME:
+                raise SettingsError("bad_names")
+            result[key] = tidy
+        else:
+            raise SettingsError("bad_names")
+    return result
+
+
 def clean(update: dict[str, Any]) -> dict[str, Any]:
     """받은 값 검사. 모르는 키는 거절한다."""
     result: dict[str, Any] = {}
@@ -258,6 +287,8 @@ def clean(update: dict[str, Any]) -> dict[str, Any]:
             result[key] = _clean_doc_titles(value)
         elif key == "list_order":
             result[key] = _clean_list_order(value)
+        elif key == "names":
+            result[key] = _clean_names(value)
         elif key == "hidden":
             result[key] = _clean_hidden(value)
         elif key == "boss_todo_categories":
@@ -355,7 +386,15 @@ class SettingsStore:
             current = await self.get(account_id)
             titles = shared_changes.pop("doc_titles", None)
             orders = shared_changes.pop("list_order", None)
+            names = shared_changes.pop("names", None)
             current.update(shared_changes)
+            if names is not None:
+                # 보낸 것만 합친다(다른 서버, 채널 이름은 그대로)
+                merged_names = {**current["names"], **names}
+                merged_names = {key: name for key, name in merged_names.items() if name}
+                if len(merged_names) > MAX_NAMES:
+                    raise SettingsError("too_many_names")
+                current["names"] = merged_names
             if orders is not None:
                 # 보낸 목록만 바꾼다(다른 서버 순서는 그대로)
                 merged_orders = {**current["list_order"], **orders}

@@ -148,6 +148,7 @@ export interface ChannelSticker {
   id: string;
   name: string;
   format: number;
+  group_id: string;
   group_name: string;
 }
 
@@ -264,8 +265,10 @@ export async function fetchSettings(): Promise<import("./theme").Settings> {
 }
 
 /** 바꿀 설정. 문서 제목은 보낸 것만 합쳐지고 null이면 지운다 */
-export type SettingsChanges = Partial<Omit<import("./theme").Settings, "doc_titles" | "list_order">> & {
+export type SettingsChanges = Partial<Omit<import("./theme").Settings, "doc_titles" | "list_order" | "names">> & {
   doc_titles?: Record<string, string | null>;
+  /** 내가 정한 서버, 채널 이름: 보낸 것만 합쳐지고 null이면 원래 이름으로 */
+  names?: Record<string, string | null>;
   /** 보낸 목록만 바뀌고 null이면 그 순서를 지운다(디스코드 순서로) */
   list_order?: Record<string, string[] | null>;
 };

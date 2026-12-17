@@ -1,5 +1,6 @@
 // 디스코드 시스템 메시지(입장·고정·부스트 등). 본문이 비어 있어 따로 문장을 만들어 보여 준다.
 // 종류 번호는 디스코드 메시지 type 값.
+import { hasCustomName } from "./names";
 import type { Message } from "./types";
 
 /** 보통 말풍선으로 보이는 종류: 보통·답장·명령 응답 */
@@ -25,7 +26,10 @@ export function systemText(message: Message): string {
     case 2:
       return `${name}님이 나갔어요`;
     case 4:
-      return extra ? `${name}님이 채널 이름을 '${extra}'(으)로 바꿨어요` : `${name}님이 채널 이름을 바꿨어요`;
+      // 내가 이름을 바꾼 채널이면 디스코드의 새 이름은 보이지 않게
+      return extra && !hasCustomName(message.channel_id)
+        ? `${name}님이 채널 이름을 '${extra}'(으)로 바꿨어요`
+        : `${name}님이 채널 이름을 바꿨어요`;
     case 6:
       return `${name}님이 메시지를 고정했어요`;
     case 7:

@@ -56,6 +56,7 @@ import NotifyToast from "./NotifyToast";
 import { useNotifications } from "./useNotifications";
 import TodoEntry from "./todo/TodoEntry";
 import { isDayKey, today } from "./todo/dates";
+import { setCurrentNames } from "./names";
 
 // TODO(공개 전): 허용된 계정에서만 내려받는다
 const TodoScreen = lazy(() => import("./todo/TodoScreen"));
@@ -400,7 +401,7 @@ function Screens({ look, setLook, refreshKey, onFileChanged, onAccountOpen }: Sc
       settings: look,
       save: async (changes: SettingsChanges) => {
         const before = lookRef.current;
-        const { doc_titles: titleChanges, list_order: orderChanges, ...rest } = changes;
+        const { doc_titles: titleChanges, list_order: orderChanges, names: nameChanges, ...rest } = changes;
         const titles = { ...before.doc_titles };
         for (const [key, title] of Object.entries(titleChanges ?? {})) {
           if (title) titles[key] = title;
@@ -411,7 +412,12 @@ function Screens({ look, setLook, refreshKey, onFileChanged, onAccountOpen }: Sc
           if (ids && ids.length > 0) orders[key] = ids;
           else delete orders[key];
         }
-        setLook({ ...before, ...rest, doc_titles: titles, list_order: orders });
+        const names = { ...before.names };
+        for (const [key, name] of Object.entries(nameChanges ?? {})) {
+          if (name) names[key] = name;
+          else delete names[key];
+        }
+        setLook({ ...before, ...rest, doc_titles: titles, list_order: orders, names });
         try {
           setLook(await updateSettings(changes));
         } catch {
@@ -988,6 +994,8 @@ async function loadBossFiles(): Promise<BossFilesState> {
 /** 화면 맨 위: 평소 화면 + 위장 화면(SCR-12). 위장 화면은 미리 그려 두고 숨겼다 보였다만 한다 */
 export default function App() {
   const [look, setLook] = useState<Settings>(cachedLook);
+  // 화면 밖(글자 바꾸기, 자동완성)에서 쓰는 이름 표도 지금 설정에 맞춘다
+  setCurrentNames(look.names);
   const [bossOn, setBossOn] = useState(false);
   const [fileVersion, setFileVersion] = useState(0);
   const [refreshKey, setRefreshKey] = useState(0);

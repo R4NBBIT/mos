@@ -860,6 +860,22 @@ def test_notify_only_mentions_or_pinned_channels(env: Env) -> None:
         assert event["type"] == "notify"
         assert event["data"]["message_id"] == "4" and event["data"]["mentioned"] is True
         assert event["data"]["group_id"] == str(GUILD)
+        original_channel_name = event["data"]["channel_name"]
+
+        # 내가 정한 서버, 채널 이름이 있으면 알림에도 그 이름
+        env.client.patch(
+            "/api/settings",
+            json={"names": {str(CHANNEL): "회의록", str(GUILD): "운영"}},
+            headers=POST,
+        )
+        env.client.portal.call(env.hub.notify, CHANNEL, notify_message(41, mention=43))
+        named = ws.receive_json()["data"]
+        assert (named["channel_name"], named["group_name"]) == ("회의록", "운영")
+        env.client.patch(
+            "/api/settings", json={"names": {str(CHANNEL): None, str(GUILD): None}}, headers=POST
+        )
+        env.client.portal.call(env.hub.notify, CHANNEL, notify_message(42, mention=43))
+        assert ws.receive_json()["data"]["channel_name"] == original_channel_name
 
         # 고정한 채널이면 부르지 않은 새 글도 알린다(범위 pinned)
         assert pin(env, "channel", CHANNEL) == 204
@@ -1878,6 +1894,7 @@ def test_settings_per_account(env: Env) -> None:
         "media_view": "full",
         "doc_titles": {},
         "list_order": {},
+        "names": {},
         "hidden": [],
         "hidden_notify": "mentions",
         "hidden_unread": "mentions",
@@ -1937,6 +1954,17 @@ def test_settings_per_account(env: Env) -> None:
         "/api/settings", json={"list_order": {"groups": []}}, headers=POST
     ).json()
     assert order["list_order"] == {f"c:{GUILD}": [str(SECRET), str(CHANNEL)]}
+    # 내가 정한 서버, 채널 이름: 보낸 것만 바뀌고, 비우면 원래 이름으로
+    named = env.client.patch(
+        "/api/settings",
+        json={"names": {str(GUILD): "  운영   지원 ", str(CHANNEL): "회의록"}},
+        headers=POST,
+    ).json()
+    assert named["names"] == {str(GUILD): "운영 지원", str(CHANNEL): "회의록"}
+    named = env.client.patch(
+        "/api/settings", json={"names": {str(CHANNEL): "  "}}, headers=POST
+    ).json()
+    assert named["names"] == {str(GUILD): "운영 지원"}
     key = env.client.patch("/api/settings", json={"boss_key": "Ctrl+Shift+KeyK"}, headers=POST)
     assert key.json()["boss_key"] == "Ctrl+Shift+KeyK"
     for bad in (
@@ -1962,6 +1990,12 @@ def test_settings_per_account(env: Env) -> None:
         {"list_order": {"groups": ["../x"]}},
         {"list_order": {"groups": str(GUILD)}},
         {"list_order": {"groups": [str(GUILD)] * 501}},
+        {"names": {"general": "x"}},
+        {"names": {str(CHANNEL): "가" * 41}},
+        {"names": {str(CHANNEL): "줄\n바꿈"}},
+        {"names": {str(CHANNEL): "\u202e거꾸로"}},
+        {"names": {str(CHANNEL): 5}},
+        {"names": [str(CHANNEL)]},
     ):
         assert env.client.patch("/api/settings", json=bad, headers=POST).status_code == 400
     assert (

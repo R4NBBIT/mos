@@ -1,5 +1,6 @@
 // 입력칸의 @사람, #채널 자동완성. 화면에는 '@이름'으로 보이고, 보낼 때 디스코드 멘션(<@ID>, <#ID>)으로 바꾼다
 import { fetchGroupChannels, fetchGroupMembers } from "./api";
+import { nameOf } from "./names";
 
 export interface MentionItem {
   kind: "@" | "#";
@@ -54,6 +55,8 @@ export async function loadMentionData(groupId: string) {
 export function filterItems(items: MentionItem[], query: string): MentionItem[] {
   const needle = query.toLocaleLowerCase();
   const scored = items
+    // #채널은 내가 정한 이름으로 보이고 찾아진다(보낼 때는 채널 ID라 디스코드에는 진짜 채널)
+    .map((item) => (item.kind === "#" ? { ...item, name: nameOf(item.id, item.name) } : item))
     .map((item) => {
       const name = item.name.toLocaleLowerCase();
       const at = name.indexOf(needle);

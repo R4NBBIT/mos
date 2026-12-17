@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type ChannelEmoji, type ChannelSticker, fetchEmojis, fetchStickers } from "./api";
 import { emojiImageUrl, stickerImageUrl } from "./format";
+import { nameOf } from "./names";
 
 // 기본(유니코드) 이모지 전체. 처음 열 때만 따로 받아 온다(약 60KB)
 interface UnicodeGroup {
@@ -143,9 +144,11 @@ export default function EmojiPicker({ channelId, loadCustom, onPick, onClose, on
   const byGroup = useMemo(() => {
     const map = new Map<string, ChannelEmoji[]>();
     for (const emoji of custom ?? []) {
-      const list = map.get(emoji.group_name) ?? [];
+      // 묶음 이름은 내가 정한 서버 이름으로
+      const groupName = nameOf(emoji.group_id, emoji.group_name);
+      const list = map.get(groupName) ?? [];
       list.push(emoji);
-      map.set(emoji.group_name, list);
+      map.set(groupName, list);
     }
     return map;
   }, [custom]);
@@ -245,7 +248,7 @@ export default function EmojiPicker({ channelId, loadCustom, onPick, onClose, on
                     <button
                       key={sticker.id}
                       type="button"
-                      title={`${sticker.name} (${sticker.group_name})`}
+                      title={`${sticker.name} (${nameOf(sticker.group_id, sticker.group_name)})`}
                       onClick={() => onPickSticker(sticker)}
                     >
                       <img src={stickerImage(sticker)} alt={sticker.name} loading="lazy" referrerPolicy="no-referrer" />

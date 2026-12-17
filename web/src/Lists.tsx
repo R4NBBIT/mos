@@ -1,7 +1,7 @@
 import { Collapse, usePresence } from "./motion";
 import BackIcon from "./BackIcon";
 import SplitToggle from "./SplitToggle";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, fetchGroupChannels, fetchGroupMembers, fetchGroups, fetchGroupVoice, setPinned } from "./api";
 import { type ListSkin, listSkin, lockIcon } from "./listSkin";
 import { useLook } from "./lookContext";
@@ -17,7 +17,13 @@ import type {
 } from "./types";
 import { useVoiceChannels } from "./voice";
 import { VoiceRow, withVoice } from "./voiceParts";
-import { FoldChevron, HiddenFolder, hiddenCounts, HideButton, ListSearch, nameMatches, useHidden } from "./listFind";
+import { EditTools, FoldChevron, HiddenFolder, hiddenCounts, ListSearch, nameMatches, useHidden } from "./listFind";
+import { originalName, renameChannel, renameGroup, renameVoice, useNames } from "./names";
+
+/** 찾기: 바꾼 이름과 원래 이름 둘 다로 */
+function matches(item: { name: string; original_name?: string }, query: string): boolean {
+  return nameMatches(item.name, query) || (item.original_name !== undefined && nameMatches(item.original_name, query));
+}
 
 const RETRY_MAX_MS = 15_000;
 const REFRESH_MS = 20_000; // 안 읽음 숫자를 새로 받는 간격(목록을 보고 있을 때만)
@@ -305,7 +311,8 @@ function ChannelRow({
       {!channel.can_send && channel.kind !== "forum" && skin.readOnly}
       <Badge unread={channel.unread} mentions={channel.mentions} look={skin.badge} />
       {hideButton}
-      <PinButton pinned={Boolean(channel.pinned)} onToggle={() => onPin(channel)} />
+      {/* 목록 편집 중에는 이름이 덜 잘리게 고정 단추를 숨긴다 */}
+      {!hideButton && <PinButton pinned={Boolean(channel.pinned)} onToggle={() => onPin(channel)} />}
     </div>
   );
 }
@@ -356,7 +363,7 @@ function GroupRow({
       </span>
       <Badge unread={group.unread} mentions={group.mentions} look={skin.badge} />
       {hideButton}
-      <PinButton pinned={Boolean(group.pinned)} onToggle={onPin} />
+      {!hideButton && <PinButton pinned={Boolean(group.pinned)} onToggle={onPin} />}
     </div>
   );
 }
@@ -411,7 +418,8 @@ function MemberPanel({
     }
   };
   // 일부만 볼 수 있는 채널을 열고 있을 때만 한 줄 설명(나머지는 머리의 숫자로 충분)
-  const scope = channel && allowed ? `${channel.name}: ${people.length}명만 볼 수 있어요 (전체 ${data.members.length}명)` : "";
+  const { names } = useNames();
+  const scope = channel && allowed ? `${names[channel.id] || channel.name}: ${people.length}명만 볼 수 있어요 (전체 ${data.members.length}명)` : "";
   return (
     <section className="member-panel">
       <button type="button" className="member-toggle" aria-expanded={open} onClick={toggle}>
@@ -446,8 +454,8 @@ function MemberPanel({
 
 /** 한 서버의 채널: 카테고리 묶음, 순서, 숨기기, 찾기(채널 목록과 노션 트리가 같이 쓴다) */
 function ChannelTree({
-  channels,
-  voice,
+  channels: rawChannels,
+  voice: rawVoice,
   orderKey,
   editing,
   query,
@@ -475,10 +483,22 @@ function ChannelTree({
 }) {
   const { settings, save } = useLook();
   const { isHidden, setHidden, mode } = useHidden();
+  const { names } = useNames();
+  const channels = useMemo(() => rawChannels.map((channel) => renameChannel(channel, names)), [rawChannels, names]);
+  const voice = useMemo(() => rawVoice?.map((room) => renameVoice(room, names)) ?? null, [rawVoice, names]);
   const indent = tree ? 1 : 0;
   const sections = withVoice(channelSections(channels, settings.list_order[orderKey]), voice);
-  const hideButton = (id: string, name: string) =>
-    editing ? <HideButton hidden={isHidden(id)} name={name} onToggle={() => void setHidden(id, !isHidden(id))} /> : undefined;
+  const hideButton = (item: { id: string; name: string; original_name?: string; kind?: string }) =>
+    editing ? (
+      <EditTools
+        id={item.id}
+        name={item.name}
+        original={originalName(item)}
+        canRename={item.kind !== "thread"}
+        hidden={isHidden(item.id)}
+        onToggleHide={() => void setHidden(item.id, !isHidden(item.id))}
+      />
+    ) : undefined;
   const channelRow = (channel: ChannelInfo, handle?: ReactNode, sub?: string) => (
     <ChannelRow
       key={channel.id}
@@ -487,7 +507,7 @@ function ChannelTree({
       indent={indent}
       handle={handle}
       sub={sub}
-      hideButton={hideButton(channel.id, channel.name)}
+      hideButton={hideButton(channel)}
       dim={editing && isHidden(channel.id)}
       active={channel.id === activeChannelId}
       viewers={restricted?.[channel.id]?.length}
@@ -501,7 +521,7 @@ function ChannelTree({
       voice={room}
       skin={skin}
       indent={indent}
-      extra={hideButton(room.id, room.name)}
+      extra={hideButton(room)}
       dim={editing && isHidden(room.id)}
       active={room.id === activeChannelId}
       onOpen={onOpenVoice}
@@ -513,9 +533,9 @@ function ChannelTree({
     const sub = (name: string | null, id: string) => [name, isHidden(id) ? "숨김" : ""].filter(Boolean).join(" ") || undefined;
     const found = sections.flatMap((section) => [
       ...section.channels
-        .filter((channel) => nameMatches(channel.name, query))
+        .filter((channel) => matches(channel, query))
         .map((channel) => channelRow(channel, undefined, sub(section.name, channel.id))),
-      ...section.voice.filter((room) => nameMatches(room.name, query)).map(voiceRow),
+      ...section.voice.filter((room) => matches(room, query)).map(voiceRow),
     ]);
     return found.length > 0 ? (
       <section className="list-section list-found">{found}</section>
@@ -694,9 +714,9 @@ function FoundAcross({
 }) {
   const hiddenMark = (id: string, place?: string) =>
     [place, isHidden(id) ? "숨김" : ""].filter(Boolean).join(" ") || undefined;
-  const foundGroups = groups.filter((group) => nameMatches(group.name, query));
-  const foundChannels = channels.filter((channel) => nameMatches(channel.name, query));
-  const foundVoice = voice.filter((room) => nameMatches(room.name, query));
+  const foundGroups = groups.filter((group) => matches(group, query));
+  const foundChannels = channels.filter((channel) => matches(channel, query));
+  const foundVoice = voice.filter((room) => matches(room, query));
   return (
     <>
       {foundGroups.length > 0 && (
@@ -773,16 +793,19 @@ function useAllChannels(
         .finally(() => setPending((count) => count - 1));
     }
   }, [groups, enabled, withVoiceRooms]);
-  const names = new Map(groups.map((group) => [group.id, group.name]));
+  // groups는 이미 내가 정한 이름을 씌운 것
+  const { names } = useNames();
+  const groupNames = new Map(groups.map((group) => [group.id, group.name]));
   const channels = groups.flatMap((group) =>
-    (byGroup[group.id]?.channels ?? []).map((channel) => ({
-      ...channel,
-      group_name: channel.group_name || names.get(group.id) || "",
-    })),
+    (byGroup[group.id]?.channels ?? []).map((channel) =>
+      renameChannel({ ...channel, group_name: groupNames.get(group.id) || channel.group_name || "" }, names),
+    ),
   );
   const voice = withVoiceRooms
     ? groups.flatMap((group) =>
-        (byGroup[group.id]?.voice ?? []).map((room) => ({ ...room, group_name: names.get(group.id) || room.group_name })),
+        (byGroup[group.id]?.voice ?? []).map((room) =>
+          renameVoice({ ...room, group_name: groupNames.get(group.id) || room.group_name }, names),
+        ),
       )
     : [];
   return { channels, voice, loading: pending > 0 };
@@ -812,7 +835,22 @@ export function GroupList({
   const { theme } = settings;
   const skin = listSkin(theme);
   const [editing, setEditing] = useState(false);
-  const [load, reload] = useLoad<GroupListData>(fetchGroups, [], common.onAuthLost);
+  const [rawLoad, reload] = useLoad<GroupListData>(fetchGroups, [], common.onAuthLost);
+  const { names } = useNames();
+  // 내가 정한 서버, 채널 이름을 씌운다(디스코드 이름은 original_name에)
+  const load = useMemo<Load<GroupListData>>(
+    () =>
+      rawLoad.state === "ok"
+        ? {
+            state: "ok",
+            value: {
+              groups: rawLoad.value.groups.map((group) => renameGroup(group, names)),
+              pinned_channels: rawLoad.value.pinned_channels.map((channel) => renameChannel(channel, names)),
+            },
+          }
+        : rawLoad,
+    [rawLoad, names],
+  );
   const [pinError, togglePin] = usePinToggle(reload);
   const { isHidden, setHidden, mode } = useHidden();
   const [query, setQuery] = useState("");
@@ -824,8 +862,17 @@ export function GroupList({
   const everyChannel = useAllChannels(allGroups, query.length > 0, settings.voice_view);
   // 숨기면 서버 합계(숨김 알림 설정대로)가 바뀌어 다시 받는다
   const hide = (id: string, value: boolean) => void setHidden(id, value).then(reload);
-  const hideButton = (id: string, name: string) =>
-    editing ? <HideButton hidden={isHidden(id)} name={name} onToggle={() => hide(id, !isHidden(id))} /> : undefined;
+  const hideButton = (item: { id: string; name: string; original_name?: string; kind?: string }) =>
+    editing ? (
+      <EditTools
+        id={item.id}
+        name={item.name}
+        original={originalName(item)}
+        canRename={item.kind !== "thread"}
+        hidden={isHidden(item.id)}
+        onToggleHide={() => hide(item.id, !isHidden(item.id))}
+      />
+    ) : undefined;
   const [expanded, setExpanded] = useState<string[]>(openGroupId ? [openGroupId] : []);
   useEffect(() => {
     if (openGroupId) setExpanded((current) => (current.includes(openGroupId) ? current : [...current, openGroupId]));
@@ -857,7 +904,7 @@ export function GroupList({
           group={group}
           skin={skin}
           handle={handle}
-          hideButton={hideButton(group.id, group.name)}
+          hideButton={hideButton(group)}
           dim={editing && isHidden(group.id)}
           expanded={tree ? open : undefined}
           onOpen={() => (tree ? toggle(group.id) : onOpen(group.id))}
@@ -923,7 +970,7 @@ export function GroupList({
                 skin={skin}
                 sub={channel.group_name}
                 handle={handle}
-                hideButton={hideButton(channel.id, channel.name)}
+                hideButton={hideButton(channel)}
                 dim={editing && isHidden(channel.id)}
                 onOpen={(item) => onOpenChannel(item.group_id, item)}
                 onPin={(item) => togglePin("channel", item.id, false)}
@@ -1034,7 +1081,7 @@ export function GroupList({
           ))}
         </HiddenFolder>
       )}
-      {load.state === "ok" && !query && load.value.groups.length + load.value.pinned_channels.length > 1 && (
+      {load.state === "ok" && !query && load.value.groups.length + load.value.pinned_channels.length > 0 && (
         <OrderBar editing={editing} onEditing={startEditing} keys={["groups", "pinned"]} what="서버" />
       )}
       {tree && openGroupId && (
@@ -1062,6 +1109,7 @@ function ServerSwitch({
   onAll: () => void;
 }) {
   const { theme, list_order: listOrder } = useLook().settings;
+  const { names } = useNames();
   const skin = listSkin(theme);
   const [open, setOpen] = useState(false);
   const presence = usePresence(open, 150);
@@ -1118,7 +1166,7 @@ function ServerSwitch({
         <div className={presence.closing ? "server-switch-menu pop-out" : "server-switch-menu"} role="menu" inert={presence.closing}>
           {!groups && !failed && <p className="server-switch-note">불러오는 중…</p>}
           {failed && <p className="server-switch-note">불러오지 못했어요.</p>}
-          {groups && applyOrder(groups, listOrder.groups).map((group) => (
+          {groups && applyOrder(groups.map((group) => renameGroup(group, names)), listOrder.groups).map((group) => (
             <button
               key={group.id}
               type="button"
@@ -1187,7 +1235,8 @@ export function ChannelList({
   const [pinError, togglePin] = usePinToggle(reload);
   const members = useMembers(groupId, common.onAuthLost);
   const voice = useVoiceChannels(groupId, settings.voice_view);
-  const group = load.state === "ok" ? load.value.group : null;
+  const { names } = useNames();
+  const group = load.state === "ok" ? renameGroup(load.value.group, names) : null;
   const [query, setQuery] = useState("");
   const startEditing = (value: boolean) => {
     setQuery("");
@@ -1251,7 +1300,7 @@ export function ChannelList({
           onPin={(item) => togglePin("channel", item.id, !item.pinned)}
         />
       )}
-      {load.state === "ok" && !query && load.value.channels.length + (voice?.length ?? 0) > 1 && (
+      {load.state === "ok" && !query && load.value.channels.length + (voice?.length ?? 0) > 0 && (
         <OrderBar editing={editing} onEditing={startEditing} keys={[orderKey]} what="채널" />
       )}
       {load.state === "ok" && members && (

@@ -1,6 +1,6 @@
 import BackIcon from "./BackIcon";
 import SplitToggle from "./SplitToggle";
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ApiError,
   deleteMessage,
@@ -27,6 +27,7 @@ import type { Theme } from "./theme";
 import type { ChannelInfo, Message, RealtimeEvent } from "./types";
 import PostEditor from "./PostEditor";
 import { useRealtime } from "./useRealtime";
+import { renameChannel, useNames } from "./names";
 import { isHiddenMessage, isSystemMessage } from "./systemMessage";
 
 const GROUP_GAP_MS = 5 * 60 * 1000;
@@ -160,7 +161,10 @@ export default function ChatRoom({
   theme = "moon",
   onOpenChannel,
 }: Props) {
-  const [channel, setChannel] = useState<ChannelInfo | null>(null);
+  const [rawChannel, setChannel] = useState<ChannelInfo | null>(null);
+  // 내가 정한 채널, 서버 이름을 씌운다(문서 제목 기본값도 이 이름)
+  const { names } = useNames();
+  const channel = useMemo(() => (rawChannel ? renameChannel(rawChannel, names) : null), [rawChannel, names]);
   const {
     settings: { doc_titles: docTitles },
     save: saveLook,

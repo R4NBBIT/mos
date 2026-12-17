@@ -64,6 +64,8 @@ export interface Settings {
   doc_titles: Record<string, string>;
   /** 왼쪽 목록 순서(이 사이트에서만): groups, pinned, c:<서버 ID> → ID 순서 */
   list_order: Record<string, string[]>;
+  /** 내가 정한 서버, 채널 이름: ID → 이름(ㅁㅇㅅ 화면에서만, 모든 기기 같음) */
+  names: Record<string, string>;
   /** 목록에서 숨긴 서버와 채널 ID(디스코드에는 그대로) */
   hidden: string[];
   /** 숨긴 곳의 새 메시지: 알리지 않기, 나를 부른 것만, 모두(안 읽음 수에도 같이) */
@@ -125,6 +127,7 @@ export const DEFAULT_SETTINGS: Settings = {
   media_view: "full",
   doc_titles: {},
   list_order: {},
+  names: {},
   hidden: [],
   hidden_notify: "mentions",
   hidden_unread: "mentions",
@@ -247,6 +250,16 @@ function cleanTitles(value: unknown): Record<string, string> {
   return result;
 }
 
+export function cleanNames(value: unknown): Record<string, string> {
+  const result: Record<string, string> = {};
+  if (value && typeof value === "object") {
+    for (const [key, name] of Object.entries(value)) {
+      if (/^[0-9]{15,21}$/.test(key) && typeof name === "string" && name.trim()) result[key] = name.slice(0, 40);
+    }
+  }
+  return result;
+}
+
 function cleanOrder(value: unknown): Record<string, string[]> {
   const result: Record<string, string[]> = {};
   if (value && typeof value === "object") {
@@ -302,6 +315,7 @@ export function cachedLook(): Settings {
           media_view: value.media_view === "small" || value.media_view === "hidden" ? value.media_view : "full",
           doc_titles: cleanTitles(value.doc_titles),
           list_order: cleanOrder(value.list_order),
+          names: cleanNames(value.names),
           hidden: Array.isArray(value.hidden)
             ? value.hidden.filter((id) => typeof id === "string" && /^[0-9]{15,21}$/.test(id)).slice(0, 500)
             : [],

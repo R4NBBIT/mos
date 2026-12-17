@@ -3,6 +3,7 @@ import type { Mentions } from "./types";
 import { useLook } from "./lookContext";
 import type { StickersView } from "./theme";
 import { emojiImageUrl } from "./format";
+import { renameMentions } from "./names";
 
 // 디스코드 본문 속 특수 코드:
 //   <:이름:ID> <a:이름:ID>  사용자 이모지(a는 움직이는 것)
@@ -457,9 +458,15 @@ interface Props {
 
 export default function MessageContent({ content, mentions }: Props) {
   // 설정 '작게'나 '숨기기'면 이모지만 있어도 크게 하지 않고, 움직이는 이모지는 멈춘 그림으로
-  const stickers = useLook().settings.stickers_view;
+  const { stickers_view: stickers, names } = useLook().settings;
   const jumbo = stickers === "full" && isEmojiOnly(content);
-  const ctx: Ctx = { mentions, jumbo, stickers, key: { n: 0 } };
+  // #채널 멘션은 내가 정한 채널 이름으로
+  const ctx: Ctx = {
+    mentions: { ...mentions, channels: renameMentions(mentions.channels, names ?? {}) },
+    jumbo,
+    stickers,
+    key: { n: 0 },
+  };
   return (
     <div className={jumbo ? "msg-text msg-jumbo" : "msg-text"}>
       {renderMarkdown(content, ctx)}

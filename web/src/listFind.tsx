@@ -1,9 +1,10 @@
 // 왼쪽 목록 찾기와 숨기기.
 // 숨긴 서버, 채널은 계정 설정 hidden에 저장돼서 다른 브라우저에서도 같다(디스코드에는 그대로).
 // 숨긴 것은 목록 맨 아래 '숨긴 항목' 묶음에 접혀 있고, 찾기에는 그대로 나온다.
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Collapse } from "./motion";
 import { useLook } from "./lookContext";
+import { MAX_NAME, tidyName, useNames } from "./names";
 import type { HiddenNotify } from "./theme";
 
 const CHOSEONG = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
@@ -76,6 +77,114 @@ export function HideButton({ hidden, name, onToggle }: { hidden: boolean; name: 
     >
       {hidden ? "보이기" : "숨기기"}
     </button>
+  );
+}
+
+/**
+ * 목록 편집 중 줄 끝: [이름] [숨기기]. [이름]을 누르면 그 줄 위에 입력칸이 뜬다.
+ * 원래 이름은 칸을 다 지웠을 때 흐린 안내로만 보이고, 비우거나 원래 이름과 같게 저장하면 원래 이름으로 돌아간다.
+ */
+export function EditTools({
+  id,
+  name,
+  original,
+  hidden,
+  onToggleHide,
+  canRename = true,
+}: {
+  id: string;
+  /** 지금 보이는 이름(바꾼 이름이 있으면 그것) */
+  name: string;
+  /** 원래(디스코드) 이름 */
+  original: string;
+  hidden: boolean;
+  onToggleHide: () => void;
+  /** 스레드, 포럼 글은 이름을 바꾸지 않는다 */
+  canRename?: boolean;
+}) {
+  const [renaming, setRenaming] = useState(false);
+  return (
+    <>
+      {canRename && (
+        <button
+          type="button"
+          className="hide-button rename-button"
+          aria-label={`${name} 이름 바꾸기`}
+          onClick={(event) => {
+            event.stopPropagation();
+            setRenaming(true);
+          }}
+          onKeyDown={(event) => event.stopPropagation()}
+        >
+          이름
+        </button>
+      )}
+      <HideButton hidden={hidden} name={name} onToggle={onToggleHide} />
+      {renaming && <RenameBox id={id} name={name} original={original} onClose={() => setRenaming(false)} />}
+    </>
+  );
+}
+
+function RenameBox({
+  id,
+  name,
+  original,
+  onClose,
+}: {
+  id: string;
+  name: string;
+  original: string;
+  onClose: () => void;
+}) {
+  const { save } = useNames();
+  const [value, setValue] = useState(name);
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, []);
+  const submit = () => {
+    const tidy = tidyName(value);
+    if (tidy !== name) void save(id, tidy && tidy !== original ? tidy : null);
+    onClose();
+  };
+  // 줄을 누르면 채널이 열리고, 끌면 순서가 바뀌므로 입력칸 안의 일은 줄로 올려 보내지 않는다
+  const stop = (event: { stopPropagation: () => void }) => event.stopPropagation();
+  return (
+    <form
+      className="rename-box"
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit();
+      }}
+      onClick={stop}
+      onPointerDown={stop}
+      onMouseDown={stop}
+      onTouchStart={stop}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === "Escape") onClose();
+      }}
+    >
+      <input
+        ref={inputRef}
+        className="rename-input"
+        value={value}
+        maxLength={MAX_NAME}
+        placeholder={original}
+        aria-label="새 이름(비우면 원래 이름)"
+        enterKeyHint="done"
+        autoComplete="off"
+        spellCheck={false}
+        onChange={(event) => setValue(event.target.value)}
+      />
+      <button type="button" className="hide-button" onClick={onClose}>
+        취소
+      </button>
+      <button type="submit" className="hide-button hide-on">
+        저장
+      </button>
+    </form>
   );
 }
 

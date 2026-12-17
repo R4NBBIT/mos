@@ -80,6 +80,8 @@ export interface MessagePage {
 export interface Group {
   id: string;
   name: string;
+  /** 내가 이름을 바꿨을 때 원래(디스코드) 이름. 화면에서 이름 표를 씌울 때만 붙는다 */
+  original_name?: string;
   icon_url: string | null;
   pinned?: boolean;
   unread?: number;
@@ -92,6 +94,8 @@ export type ChannelKind = "text" | "news" | "forum" | "thread";
 export interface ChannelInfo {
   id: string;
   name: string;
+  /** 내가 이름을 바꿨을 때 원래(디스코드) 이름 */
+  original_name?: string;
   kind: ChannelKind;
   group_id: string;
   /** 채널 하나를 따로 물을 때만 온다 */
@@ -192,6 +196,8 @@ export interface VoiceMember {
 export interface VoiceChannel {
   id: string;
   name: string;
+  /** 내가 이름을 바꿨을 때 원래(디스코드) 이름 */
+  original_name?: string;
   kind: "voice" | "stage";
   group_id: string;
   group_name: string;
