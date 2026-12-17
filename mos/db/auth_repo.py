@@ -209,6 +209,15 @@ class AuthRepo:
                 (*(fields[name] for name in names), device_id, account_id),
             )
 
+    async def lock_other_devices(self, account_id: int, keep_device_id: int) -> None:
+        """이 계정을 다른 기기에서는 잠근다(로그인 유지도 끝). 비밀번호를 바꿨을 때."""
+        async with self.db.writing() as conn:
+            await conn.execute(
+                "UPDATE device_account SET unlocked_until = NULL, keep_until = NULL"
+                " WHERE account_id = ? AND device_id != ?",
+                (account_id, keep_device_id),
+            )
+
     async def remove_device_account(self, device_id: int, account_id: int) -> None:
         async with self.db.writing() as conn:
             await conn.execute(

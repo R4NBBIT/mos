@@ -291,6 +291,11 @@ class PasswordBody(BaseModel):
     password: str = Field(min_length=1, max_length=256)
 
 
+class PasswordChangeBody(BaseModel):
+    current: str = Field(min_length=1, max_length=256)
+    new: str = Field(min_length=1, max_length=256)
+
+
 class UnlockBody(BaseModel):
     account_id: str = Field(pattern=ACCOUNT_ID_PATTERN)
     password: str = Field(min_length=1, max_length=256)
@@ -875,6 +880,17 @@ def create_app(
     async def set_password(body: PasswordBody, request: Request) -> None:
         check_rate(unlock_limiter, request)
         await sessions.set_password(await current_device(request), body.password)
+
+    @app.post("/api/session/password", status_code=204)
+    async def change_password(
+        body: PasswordChangeBody, request: Request, response: Response
+    ) -> None:
+        """설정 › 비밀번호 바꾸기. 바꾸면 이 기기 토큰도 새로(예전 쿠키는 무효)."""
+        check_rate(unlock_limiter, request)
+        device = await current_device(request)
+        await sessions.change_password(device, body.current, body.new)
+        if device is not None:
+            set_device_cookie(response, await sessions.rotate_token(device))
 
     @app.post("/api/session/unlock", status_code=204)
     async def unlock(body: UnlockBody, request: Request, response: Response) -> None:

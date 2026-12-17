@@ -60,6 +60,11 @@ export async function setPassword(password: string): Promise<void> {
   await postJson("/api/auth/password", { password });
 }
 
+/** 설정 › 비밀번호 바꾸기(다른 기기의 이 계정은 잠긴다) */
+export async function changePassword(current: string, next: string): Promise<void> {
+  await postJson("/api/session/password", { current, new: next });
+}
+
 export async function unlock(accountId: string, password: string, keep: boolean): Promise<void> {
   await postJson("/api/session/unlock", { account_id: accountId, password, keep });
 }

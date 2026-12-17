@@ -334,6 +334,44 @@ class SessionService:
             unlocked_until=now + await self.lock_seconds(account_id, device.id),
         )
 
+    async def change_password(self, device: Device | None, current: str, new: str) -> None:
+        """설정 › 비밀번호 바꾸기: 지금 비밀번호를 확인하고 새 비밀번호로.
+
+        틀리면 잠금 해제와 같은 실패 횟수에 들어간다(5번 틀리면 5분 막힘).
+        바꾸면 다른 기기의 이 계정은 잠기고 로그인 유지도 끝난다(이 기기는 그대로).
+        """
+        active = await self.require_active(device)
+        account = await self.repo.account(active.account_id)
+        if account is None:
+            raise SessionError("login_required", status=401)
+        if account["password_hash"] is None:
+            raise SessionError("password_not_set", status=409)
+        now = self.now()
+        attempt = await self.repo.login_attempt(active.account_id)
+        if attempt and (attempt["locked_until"] or 0) > now:
+            raise SessionError(
+                "too_many_attempts", status=429, retry_after=attempt["locked_until"] - now
+            )
+        ok = len(current) <= MAX_PASSWORD_LENGTH and await asyncio.to_thread(
+            crypto.verify_password, account["password_hash"], current
+        )
+        if not ok:
+            await self.repo.record_failure(
+                active.account_id, MAX_PASSWORD_FAILURES, now + PASSWORD_LOCK_SEC
+            )
+            log.info("비밀번호 바꾸기 실패(지금 비밀번호 틀림): 계정 %d", active.account_id)
+            raise SessionError("wrong_password", status=401)
+        await self.repo.clear_failures(active.account_id)
+        problem = password_problem(new, account["name"])
+        if problem:
+            raise SessionError(problem)
+        if new == current:
+            raise SessionError("password_same")
+        password_hash = await asyncio.to_thread(crypto.hash_password, new)
+        await self.repo.set_password_hash(active.account_id, password_hash, now)
+        await self.repo.lock_other_devices(active.account_id, active.device_id)
+        log.info("비밀번호 바꿈: 계정 %d", active.account_id)
+
     async def unlock(
         self, device: Device | None, account_id: int, password: str, keep: bool
     ) -> None:

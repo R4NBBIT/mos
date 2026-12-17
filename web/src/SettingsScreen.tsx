@@ -1,6 +1,7 @@
 import BackIcon from "./BackIcon";
 import { type ReactNode, useEffect, useState } from "react";
-import { updateSettings } from "./api";
+import { ApiError, changePassword, updateSettings } from "./api";
+import { authText } from "./authText";
 import BossKeyPicker from "./BossKeyPicker";
 import { bossKeyLabel, parseBossKey } from "./boss/bossKey";
 import DisguiseSettings from "./boss/DisguiseSettings";
@@ -30,6 +31,129 @@ const POPUP_TEXT: Record<PopupSupport, string> = {
   denied: "이 브라우저에서 알림 창이 막혀 있어요. 주소창 왼쪽 자물쇠(사이트 설정)에서 알림을 '허용'으로 바꿔 주세요.",
   unsupported: "이 브라우저(휴대폰 등)에서는 알림 창을 띄울 수 없어요. 탭 제목 숫자로만 알려요.",
 };
+
+/** 설정 › 잠금 › 비밀번호 바꾸기: 지금 비밀번호와 새 비밀번호(두 번) */
+function PasswordChange() {
+  const [open, setOpen] = useState(false);
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [again, setAgain] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState(false);
+  const close = () => {
+    setOpen(false);
+    setCurrent("");
+    setNext("");
+    setAgain("");
+    setError("");
+  };
+  const submit = async () => {
+    if (busy) return;
+    if (next !== again) {
+      setError(authText("password_mismatch"));
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await changePassword(current, next);
+      close();
+      setDone(true);
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.code === "wrong_password") setError("지금 비밀번호가 맞지 않아요.");
+      else setError(caught instanceof ApiError ? authText(caught.code, caught.retryAfter) : authText(""));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="settings-item">
+      <div className="settings-toggle">
+        <span>
+          <strong>비밀번호 바꾸기</strong>
+          <small>잠금을 풀 때 쓰는 비밀번호예요</small>
+        </span>
+        {!open && (
+          <button
+            type="button"
+            className="pill-button"
+            onClick={() => {
+              setDone(false);
+              setOpen(true);
+            }}
+          >
+            바꾸기
+          </button>
+        )}
+      </div>
+      {open && (
+        <form
+          className="password-change"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
+          <label>
+            <span>지금 비밀번호</span>
+            <input
+              type="password"
+              value={current}
+              autoComplete="current-password"
+              maxLength={128}
+              required
+              autoFocus
+              onChange={(event) => setCurrent(event.target.value)}
+            />
+          </label>
+          <label>
+            <span>새 비밀번호</span>
+            <input
+              type="password"
+              value={next}
+              autoComplete="new-password"
+              minLength={8}
+              maxLength={128}
+              required
+              onChange={(event) => setNext(event.target.value)}
+            />
+          </label>
+          <label>
+            <span>새 비밀번호 확인</span>
+            <input
+              type="password"
+              value={again}
+              autoComplete="new-password"
+              minLength={8}
+              maxLength={128}
+              required
+              onChange={(event) => setAgain(event.target.value)}
+            />
+          </label>
+          {error && (
+            <p className="password-change-error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="password-change-buttons">
+            <button type="button" className="pill-button" onClick={close}>
+              취소
+            </button>
+            <button type="submit" className="pill-button pill-button-strong" disabled={busy}>
+              {busy ? "바꾸는 중…" : "저장"}
+            </button>
+          </div>
+        </form>
+      )}
+      <p className="settings-item-note" role="status">
+        {done
+          ? "비밀번호를 바꿨어요. 다른 기기에서는 이 계정이 잠겨서 새 비밀번호로 열어야 해요."
+          : "8자 이상으로 정해 주세요. 바꾸면 다른 기기에서는 이 계정이 잠기고 로그인 유지도 끝나요."}
+      </p>
+    </div>
+  );
+}
 
 // 테마 고르기 카드의 작은 미리보기(화면명세서 SCR-10)
 function Preview({ theme }: { theme: Theme }) {
@@ -412,6 +536,7 @@ export default function SettingsScreen({ settings, onChange, onBack, menu, onFil
               잠글 수도 있어요.
             </p>
           </div>
+          <PasswordChange />
         </section>
 
         <section className="settings-card">

@@ -9134,3 +9134,54 @@ button.boss-tab {
 :root[data-theme="note"] .rename-input {
   border-radius: 4px;
 }
+
+/* 설정 › 잠금 › 비밀번호 바꾸기 */
+.password-change {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.password-change label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--sub);
+}
+
+.password-change input {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 14px;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+@media (max-width: 640px) {
+  .password-change input {
+    font-size: 16px; /* 아이폰이 칸을 확대하지 않게 */
+  }
+}
+
+:root[data-theme="sheet"] .password-change input,
+:root[data-theme="memo"] .password-change input,
+:root[data-theme="word"] .password-change input {
+  border-radius: 2px;
+}
+
+.password-change-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.password-change-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

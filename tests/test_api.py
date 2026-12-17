@@ -746,6 +746,49 @@ def test_reset_password_via_reconnect(env: Env) -> None:
     assert unlock(env, account["id"], "새 비밀번호 바꿨어요").status_code == 204
 
 
+def change_password(env: Env, current: str, new: str) -> Any:
+    return env.client.post(
+        "/api/session/password", json={"current": current, "new": new}, headers=POST
+    )
+
+
+def test_change_password_in_settings(env: Env) -> None:
+    account_id = signed_up(env)
+    # 다른 브라우저(같은 서버)에서 '로그인 유지'로 열어 둔 같은 계정
+    first = env.client
+    other = TestClient(env.app, base_url=ORIGIN)
+    env.client = other
+    assert connect(env, "mocha") == "/"
+    assert unlock(env, account_id, PASSWORD, keep=True).status_code == 204
+    env.client = first
+
+    assert change_password(env, "틀린 비밀번호입니다", "새 비밀번호 바꿨어요").status_code == 401
+    assert change_password(env, PASSWORD, "short").json()["detail"] == "password_too_short"
+    assert change_password(env, PASSWORD, PASSWORD).json()["detail"] == "password_same"
+    before = env.client.cookies.get(COOKIE_NAME)
+    changed = change_password(env, PASSWORD, "새 비밀번호 바꿨어요")
+    assert changed.status_code == 204
+    assert env.client.cookies.get(COOKIE_NAME) != before  # 이 기기 토큰도 새로
+    assert messages_status(env) == 200  # 이 기기는 그대로 열려 있다
+
+    # 다른 기기는 잠기고 로그인 유지도 끝, 새 비밀번호로만 열린다
+    env.client = other
+    assert session(env)["accounts"][0]["locked"] is True
+    assert unlock(env, account_id, PASSWORD).status_code == 401
+    assert unlock(env, account_id, "새 비밀번호 바꿨어요").status_code == 204
+    env.client = first
+
+    # 잠겨 있으면 바꿀 수 없다. 지금 비밀번호를 5번 틀리면 잠금 해제처럼 막힌다
+    env.client.post("/api/session/lock", headers=POST)
+    assert change_password(env, "새 비밀번호 바꿨어요", "또 다른 비밀번호").status_code == 401
+    assert unlock(env, account_id, "새 비밀번호 바꿨어요").status_code == 204
+    for _ in range(5):
+        change_password(env, "틀린 비밀번호입니다", "또 다른 비밀번호")
+        env.tick(7)  # IP당 1분 10번 제한은 피해서
+    blocked = change_password(env, "새 비밀번호 바꿨어요", "또 다른 비밀번호")
+    assert blocked.status_code == 429
+
+
 def test_remove_last_account_forgets_device(env: Env) -> None:
     account_id = signed_up(env)
     response = env.client.delete(f"/api/session/accounts/{account_id}", headers=POST)
