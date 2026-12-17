@@ -1090,6 +1090,15 @@ button.tag-chip:disabled {
   font-size: 11px;
 }
 
+/* 내가 ㅁㅇㅅ에서 보낸 글(봇이 대신 말함): 시간 옆 '앱' */
+.msg-time-tag {
+  margin-right: 4px;
+}
+
+.sheet-app {
+  color: var(--sub);
+}
+
 .embed {
   margin-top: 6px;
   padding: 6px 10px;

@@ -44,7 +44,6 @@ import {
   pendingConnect,
   rememberConnect,
   setTodoAllowed,
-  todoBossTitle,
   useTodoAllowed,
 } from "./todo/feature";
 import { applyDisguise, applyLook, type BossTemplate, cachedLook, type Settings } from "./theme";
@@ -60,7 +59,6 @@ import { isDayKey, today } from "./todo/dates";
 
 // TODO(공개 전): 허용된 계정에서만 내려받는다
 const TodoScreen = lazy(() => import("./todo/TodoScreen"));
-const TodoBoss = lazy(() => import("./todo/TodoBoss"));
 const TodoConnect = lazy(() => import("./todo/TodoConnect"));
 const TodoFriends = lazy(() => import("./todo/TodoFriends"));
 const TodoFriendDay = lazy(() => import("./todo/TodoFriendDay"));
@@ -996,9 +994,10 @@ export default function App() {
   const [accountKey, setAccountKey] = useState<string | undefined>(undefined);
   const [files, setFiles] = useState<BossFilesState>(EMPTY_FILES);
   const day = new Date().toDateString();
+  // 위장 화면 속 숨은 TODO 길은 TODO를 쓸 수 있는 계정에만
   const todoOk = useTodoAllowed();
-  // '내 TODO'은 허용된 계정에만. 아니면 기본 표(주간 업무 보고)로 보인다
-  const mode = look.boss_template === "todo" && !todoOk ? "weekly" : look.boss_template;
+  // '내 TODO' 위장은 없앰(예전에 골랐으면 기본 표로)
+  const mode = look.boss_template === "todo" ? "weekly" : look.boss_template;
 
   // 위장 파일: 처음, 계정이 열리거나 바뀔 때, 설정에서 새로 올렸을 때
   useEffect(() => {
@@ -1052,10 +1051,7 @@ export default function App() {
   useEffect(() => {
     setDisguised(bossOn);
     if (!bossOn) applyLook(look);
-    else if (mode === "todo") {
-      const title = todoBossTitle(look.theme);
-      applyDisguise(title.name, title.icon);
-    } else if (mode === "memo" || mode === "text") applyDisguise(`${doc?.name ?? "제목 없음"} - 메모장`, "memo");
+    else if (mode === "memo" || mode === "text") applyDisguise(`${doc?.name ?? "제목 없음"} - 메모장`, "memo");
     else if (mode === "note" || mode === "notefile") applyDisguise(doc?.name ?? "업무 정리", "note");
     else if (mode === "word" || mode === "wordfile") applyDisguise(doc?.name ?? "문서.docx", "word");
     else if (mode === "image")
@@ -1189,12 +1185,8 @@ export default function App() {
         />
       </div>
       <div className="boss-layer" hidden={!bossOn}>
-        <BossTodoContext.Provider value={goTodoFromBoss}>
-          {mode === "todo" ? (
-            <Suspense fallback={null}>
-              <TodoBoss theme={look.theme} active={bossOn} onlyCategories={look.boss_todo_categories} />
-            </Suspense>
-          ) : mode === "image" ? (
+        <BossTodoContext.Provider value={todoOk ? goTodoFromBoss : null}>
+          {mode === "image" ? (
             <ImageDisguise url={files.image?.url ?? null} fit={look.boss_fit} />
           ) : (mode === "memo" || mode === "text") && doc ? (
             <TextDisguise

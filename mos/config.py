@@ -58,12 +58,15 @@ def _read_egress_limit(environ: Mapping[str, str]) -> int:
 def _read_todo_users(environ: Mapping[str, str]) -> frozenset[int] | None:
     """TODO 기능을 쓸 수 있는 디스코드 ID. None이면 모두, 빈 묶음이면 운영자만.
 
-    2026-11-23 공개: 비우면(또는 all) 모두. 몇 사람만 쓰게 하려면 쉼표로 ID를 적는다.
+    2026-12-17 다시 비공개: 비우면(또는 예전 값 all) 운영자만. 모두에게 열려면 public.
+    몇 사람만 쓰게 하려면 쉼표로 ID를 적는다(운영자는 늘 포함).
     잘못 적었을 때는 앱을 멈추지 않고 '운영자만'으로 둔다.
     """
     raw = environ.get("TODO_USERS", "").strip()
-    if raw.lower() == "all" or not raw:
+    if raw.lower() == "public":
         return None
+    if not raw or raw.lower() == "all":
+        return frozenset()
     ids: set[int] = set()
     for part in raw.split(","):
         item = part.strip()

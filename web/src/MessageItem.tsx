@@ -290,8 +290,9 @@ function MessageItem({
   const stickersView = useLook().settings.stickers_view;
   const [confirming, setConfirming] = useState(false);
   const [deleteError, setDeleteError] = useState("");
-  // 웹에서 보낸 메시지도 디스코드에서는 웹훅(앱)이지만, ㅁㅇㅅ에서는 사람 메시지처럼 보인다
-  const isApp = (author.bot || author.webhook) && message.web_sender_id === null;
+  // 디스코드처럼 봇이나 웹훅이 쓴 글에는 '앱'을 붙인다. ㅁㅇㅅ에서 보내 봇이 대신 말한 글도 포함
+  // (여기서 보낸 내 글만 고치고 지울 수 있어서, 디스코드에서 직접 쓴 글과 바로 구분된다)
+  const isApp = author.bot || author.webhook || message.web_sender_id !== null;
   const classes = ["msg"];
   if (grouped && !message.reference_id) classes.push("msg-grouped");
   if (mine) classes.push("msg-mine");
@@ -544,6 +545,7 @@ function MessageItem({
             <MessageBody message={message} />
           </div>
           <span className="msg-time">
+            {mine && isApp && <span className="tag msg-time-tag">앱</span>}
             {formatTime(message.created_at)}
             {message.edited_at && " (수정됨)"}
           </span>

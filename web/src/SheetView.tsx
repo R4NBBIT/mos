@@ -252,6 +252,9 @@ export default function SheetView(props: Props) {
       <>
         <Avatar url={message.author.avatar_url} name={message.author.name} />
         {message.author.name}
+        {(message.author.bot || message.author.webhook || message.web_sender_id !== null) && (
+          <span className="sheet-app"> (앱)</span>
+        )}
       </>
     );
     const contentClass = [

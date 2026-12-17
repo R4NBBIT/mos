@@ -133,13 +133,24 @@ def test_todo_users_setting() -> None:
     def users(raw: str) -> frozenset[int] | None:
         return load_settings({**BASE_ENV, "TODO_USERS": raw}).todo_users
 
-    assert users("") is None  # 2026-11-23 공개: 비우면 모두
-    assert users("all") is None
+    assert users("") == frozenset()  # 2026-12-17 다시 비공개: 비우면 운영자만
+    assert users("all") == frozenset()  # 예전 값도 운영자만
+    assert users("public") is None
     assert users("1557254393902923793, 1573318317446529064") == {
         1557254393902923793,
         1573318317446529064,
     }
     assert users("1557254393902923793,모카") == frozenset()  # 잘못 적으면 운영자만
+
+
+def test_todo_is_operator_only_by_default() -> None:
+    from mos.services.todo_access import TodoAccess
+
+    settings = load_settings({**BASE_ENV, "OPERATOR_DISCORD_ID": "1557254393902923793"})
+    access = TodoAccess(settings)
+    assert access.allowed(1557254393902923793)
+    assert not access.allowed(1573318317446529064)
+    assert not access.is_public
 
 
 def test_operator_is_always_allowed() -> None:
